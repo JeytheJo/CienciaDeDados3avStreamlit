@@ -1,15 +1,16 @@
+"""app.py — entrada do painel do Briefing 1 (Frente 4)."""
 import streamlit as st
 
 from utils import (
     agregar_por_pedido,
     carregar_tabela,
     colunas_faltando,
-    filtro_periodo,
+    preparar_analise,
     fmt_pct,
 )
 
 st.set_page_config(
-    page_title="Olist · Briefing 1 (Logística)",
+    page_title="Olist · Briefing 1",
     page_icon="🚚",
     layout="wide",
 )
@@ -17,7 +18,6 @@ st.set_page_config(
 st.title("Olist · Onde está o atraso?")
 st.caption("Briefing 1 · Diretoria de Logística · Painel da Frente 4")
 
-# carga + validação 
 try:
     df = carregar_tabela()
 except FileNotFoundError as erro:
@@ -26,65 +26,31 @@ except FileNotFoundError as erro:
 
 faltando = colunas_faltando(df)
 if faltando:
-    st.error(
-        "A `tabela_analitica.csv` não tem as colunas esperadas pelo painel: **"
-        + "**, **".join(faltando)
-        + "**. Rode o `pipeline.py` da Frente 3 para gerar a versão mais recente."
-    )
+    st.error(f"A tabela não tem as colunas: {', '.join(faltando)}")
     st.stop()
 
-#  filtro (vale para todas as páginas)
-df_filtrado, (inicio, fim) = filtro_periodo(df, key="periodo_home")
-if inicio:
-    st.caption(
-        f"Período: **{inicio:%d/%m/%Y} a {fim:%d/%m/%Y}** · "
-        f"{len(df_filtrado):,} itens de pedido".replace(",", ".")
-    )
+# Aplica filtros (Data e UF)
+df_filtrado, df_validos, intervalo, ufs = preparar_analise(key_sufixo="home")
 
-#  KPIs
+if df_filtrado.empty:
+    st.warning("Nenhum dado encontrado com os filtros selecionados.")
+    st.stop()
+
 pedidos = agregar_por_pedido(df_filtrado)
 
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Pedidos analisados", f"{len(pedidos):,}".replace(",", "."))
-c2.metric(
-    "Pedidos com prazo válido",
-    fmt_pct(pedidos["prazo_valido"].mean()),
-)
-c3.metric(
-    "Taxa de atraso (por pedido)",
-    fmt_pct(pedidos["entrega_atrasada"].mean()),
-)
-c4.metric(
-    "Postagem atrasada pelo vendedor",
-    fmt_pct(pedidos["postagem_atrasada_vendedor"].mean()),
-)
+c2.metric("Pedidos válidos", fmt_pct(pedidos["prazo_valido"].mean()))
+c3.metric("Taxa de atraso", fmt_pct(pedidos["entrega_atrasada"].mean()))
+c4.metric("Atraso na postagem", fmt_pct(pedidos["postagem_atrasada_vendedor"].mean()))
 
-# mapa das páginas 
 st.markdown("---")
-st.subheader("As perguntas do Briefing 1")
+st.subheader("As três perguntas do Briefing 1")
 
 col_a, col_b, col_c = st.columns(3)
 with col_a:
-    st.markdown(
-        "#### 1. Onde está o atraso?\n"
-        "No despacho do vendedor ou no transporte até o cliente.\n"
-    )
+    st.markdown("### 1. Onde está o atraso?\nNo despacho do vendedor ou no transporte.\n\nPágina **Onde está o atraso?**")
 with col_b:
-    st.markdown(
-        "#### 2. Quais estados mais sofrem?\n"
-        "Ranking de taxa de atraso por UF do cliente.\n"
-    )
+    st.markdown("### 2. Quais estados mais sofrem?\nRanking de taxa de atraso por UF.\n\nPágina **Atrasos por estado**")
 with col_c:
-    st.markdown(
-        "#### 3. Qual ponto atacar por região?\n"
-        "Recomendação do elo (vendedor × transportadora) a priorizar em cada UF.\n"
-    )
-
-st.markdown(
-    """
----
-**Fonte:** `tabela_analitica.csv` (112.650 linhas × 43 colunas; assinatura `840919412302`),
-gerada pelo `pipeline.py` da Frente 3. O painel **não refaz tratamento**: só lê, agrega
-por pedido e mostra. Regra herdada da Frente 1: toda métrica de prazo usa `prazo_valido == 1`.
-"""
-)
+    st.markdown("### 3. Qual ponto atacar?\nRecomendação por região.\n\nPágina **Recomendação**")
